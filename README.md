@@ -68,6 +68,11 @@ own resilience, but nobody sees the cascade.
     #E0E1DD): frosted-glass cards, a sliding segmented tab control, and sections that fade in as you scroll with
     numbers that count up. Motion is switched off for users who set reduced motion. Red, amber and green keep their
     meaning (down, on backup, power back in time).
+12. **Scenario player** (first tab): an interactive, self-playing walkthrough of the scenario. Press **Play** and
+    it steps from T0 to T+72h and a summary, about 3 seconds per step, with a caption card and the live map for each
+    moment. Pause, step back and forward, or jump to the end. The captions are generated from the simulation
+    ("Phone masts go dark: 31 telecoms sites down"), so changing the scenario, outage duration or hardening
+    rewrites the story; a short outage ends with "Power is back".
     The power-line layer is off by default, because some WebGL renderers draw it as stray streaks.
 
 ## Run it
@@ -75,7 +80,7 @@ own resilience, but nobody sees the cascade.
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/streamlit run app.py                  # add --server.port 8611 to pin the port
 KNOCKON_OFFLINE=1 .venv/bin/streamlit run app.py  # fully offline: cached/bundled feeds only
-.venv/bin/python -m pytest -q tests             # 26 tests
+.venv/bin/python -m pytest -q tests             # 27 tests
 ```
 To rebuild the data from a fresh OSM extract (Geofabrik Greater Manchester, filtered with osmium-tool), run
 `.venv/bin/python -I build_data.py path/to/infra.geojson`.
@@ -175,6 +180,7 @@ source it used.
    our inferred links with real ones."
 
 ### 90-second demo path
+0. **(optional opener)** Open **▶ Scenario player** and press **Play**: the story narrates itself while you set the scene.
 1. **(0–15s)** The app opens on the **flood scenario**. Point out the live EA check: either live warnings, or
    "no active warnings, so we use the SAMPLE Irwell/Mersey scenario". Read the amber disclaimer banner aloud.
 2. **(15–40s)** Drag the **time slider** from T0 to T+15m, T+2h and T+24h. Red arcs spread from the substations to

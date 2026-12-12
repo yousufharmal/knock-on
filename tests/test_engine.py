@@ -155,3 +155,16 @@ def test_sitrep_has_sections_and_phia():
 
 def test_t_at():
     assert E.t_at(0) == "T0" and E.t_at(0.75) == "T+45m" and E.t_at(8.15) == "T+8.2h" and E.t_at(24) == "T+24h"
+
+
+def test_story_steps_narrate_the_cascade():
+    g = tiny()
+    open_ = E.simulate(g, ["PS"])
+    st = E.story_steps(g, open_, open_, steps=[0, 1, 2, 6])
+    assert [s["chip"] for s in st] == ["T0 · TRIGGER", "T+1h", "T+2h", "T+6h", "SUMMARY"]
+    assert st[1]["tone"] == "amber"                       # nothing new at T+1h, masts still on battery
+    assert st[2]["head"] == "Phone masts go dark"          # mast battery (2h) runs out
+    assert st[3]["head"] == "Hospitals start to fail"      # hospital generator (6h)
+    restored = E.simulate(g, ["PS"], restore_h=1)
+    st = E.story_steps(g, restored, open_, steps=[0, 1, 2])
+    assert st[1]["head"] == "Power is back" and st[1]["tone"] == "green"

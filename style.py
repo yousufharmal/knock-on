@@ -239,6 +239,39 @@ hr { border-color: rgba(224,225,221,.08) !important; }
   [data-testid="stMetricLabel"] [data-testid="stTooltipIcon"], [data-testid="stMetricLabel"] [data-testid="stTooltipHoverTarget"] { display:none !important; }
 }
 
+
+/* ---------- scenario player ---------- */
+.st-key-cz_player { gap: 14px; }
+.st-key-cz_player .stButton button { padding: .45rem .9rem !important; min-width: 44px; }
+.st-key-cz_player [data-testid="stHorizontalBlock"]:has(.stButton) { flex-wrap: nowrap !important; align-items: center; gap: 8px !important; }
+.st-key-cz_player [data-testid="stColumn"]:has(> div .stButton) { min-width: 0 !important; flex: 0 0 auto !important; width: auto !important; }
+.st-key-cz_player [data-testid="stColumn"]:has(.cz-prog) { flex: 1 1 auto !important; min-width: 0 !important; padding-left: 14px; }
+.cz-story { padding: 26px 28px; min-height: 470px; display:flex; flex-direction:column; gap:6px;
+  border-color: color-mix(in srgb, var(--tone) 45%, transparent) !important;
+  animation: czStoryIn .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes czStoryIn { from { opacity:0; transform: translateY(18px) scale(.985); filter: blur(6px); }
+                       to { opacity:1; transform:none; filter:none; } }
+.cz-story-top { display:flex; justify-content:space-between; align-items:center; }
+.cz-story-chip { font-size:.8rem; font-weight:800; letter-spacing:.08em; padding:6px 14px; border-radius:999px;
+  color: var(--tone); background: var(--tone-bg); border:1px solid color-mix(in srgb, var(--tone) 60%, transparent); }
+.cz-story-n { font-size:.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cz-story-head { font-size: clamp(1.6rem, 2.4vw, 2.3rem); font-weight:800; letter-spacing:-.03em; line-height:1.1; margin-top:14px; }
+.cz-story-num { font-size: clamp(3rem, 6vw, 5rem); font-weight:850; letter-spacing:-.04em; line-height:1; color: var(--tone);
+  margin-top: 14px; font-variant-numeric: tabular-nums; }
+.cz-story-unit { color: var(--muted); font-weight:600; font-size: 1rem; }
+.cz-story-body { margin-top: 12px; font-size: 1.02rem; line-height: 1.55; color: var(--text); }
+.cz-prog { position:relative; display:flex; justify-content:space-between; align-items:flex-start; padding: 6px 4px 0; }
+.cz-prog-line { position:absolute; left:14px; right:14px; top:13px; height:3px; background: rgba(224,225,221,.14); border-radius:3px; }
+.cz-prog-line b { display:block; height:100%; background: linear-gradient(90deg, #778DA9, #FF6482); border-radius:3px;
+  transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.cz-pdot { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:6px; width:44px; }
+.cz-pdot i { width:12px; height:12px; border-radius:50%; background:#1B263B; border:2px solid rgba(224,225,221,.35); transition: all .4s; }
+.cz-pdot.on i { background:#778DA9; border-color:#778DA9; }
+.cz-pdot.now i { width:16px; height:16px; margin-top:-2px; background:#FF6482; border-color:#FF6482; box-shadow: 0 0 0 6px rgba(255,100,130,.18); }
+.cz-pdot span { font-size:.72rem; color: var(--muted); white-space:nowrap; font-variant-numeric: tabular-nums; }
+.cz-pdot.now span { color: var(--text); font-weight:700; }
+@media (max-width: 760px) { .cz-story { min-height: 0; } .cz-pdot { width: 30px; } .cz-pdot span { font-size:.6rem; } }
+
 /* hide the zero-height script holder */
 [data-testid="stElementContainer"]:has(> .stHtml .cz-script), [data-testid="stElementContainer"]:has(.cz-script) { display:none !important; }
 </style>
@@ -312,6 +345,7 @@ JS = r"""
     els.forEach(el => {
       if (el.dataset.czSeen) return;
       if (el.closest('[data-testid="stSidebar"]')) return;
+      if (el.closest('.st-key-cz_player')) return;
       if (el.querySelector('.cz-script')) return;
       el.dataset.czSeen = '1';
       // nested items (metric inside an element container) reveal with their container only
@@ -324,6 +358,7 @@ JS = r"""
     });
     // values that changed after a rerun (slider moved) count up again when visible
     D.querySelectorAll('.cz-in').forEach(countIn);
+    D.querySelectorAll('.st-key-cz_player').forEach(countIn);
   }
   W.__czScan = scan;
   let pending = null;
@@ -429,3 +464,32 @@ def line_chart(df, x_title, y_title, height, colors=("#778DA9", "#FF375F", "#30D
 
 
 # Deep Sea palette (coolors): #0D1B2A #1B263B #415A77 #778DA9 #E0E1DD
+
+
+TONE = {"red": ("#FF6482", "rgba(255,100,130,.16)"), "amber": ("#FFC450", "rgba(255,196,80,.14)"),
+        "green": ("#4CE07A", "rgba(76,224,122,.14)")}
+
+
+def story_card(step, i, n):
+    """Caption card for the scenario player (fades in on every step)."""
+    col, bg = TONE.get(step["tone"], TONE["amber"])
+    e = _html.escape
+    st.markdown(f"""<div class="cz-glass cz-story" style="--tone:{col}; --tone-bg:{bg}">
+  <div class="cz-story-top"><span class="cz-story-chip">{e(step["chip"])}</span>
+  <span class="cz-story-n">{i + 1} / {n}</span></div>
+  <div class="cz-story-head">{e(step["head"])}</div>
+  <div class="cz-story-num"><span class="cz-num">{e(step["num"])}</span></div>
+  <div class="cz-story-unit">{e(step["unit"])}</div>
+  <div class="cz-story-body">{e(step["body"])}</div></div>""", unsafe_allow_html=True)
+
+
+def story_progress(story, i):
+    """Progress strip: one dot per step, filled up to the current one."""
+    dots = []
+    for k, s_ in enumerate(story):
+        cls = "on" if k < i else ("now" if k == i else "")
+        lab = "Σ" if s_["chip"] == "SUMMARY" else s_["chip"].split(" ")[0]
+        dots.append(f'<div class="cz-pdot {cls}"><i></i><span>{_html.escape(lab)}</span></div>')
+    pct = 100 * i / max(1, len(story) - 1)
+    st.markdown(f'<div class="cz-prog"><div class="cz-prog-line"><b style="width:{pct:.0f}%"></b></div>'
+                + "".join(dots) + "</div>", unsafe_allow_html=True)

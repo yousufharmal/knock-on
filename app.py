@@ -4,6 +4,7 @@ Run:  .venv/bin/streamlit run app.py
 """
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -23,6 +24,7 @@ st.set_page_config(page_title="Knock-On", layout="wide", page_icon=":zap:")
 S.inject()
 
 SUBS = ("sub_transmission", "sub_primary", "sub_distribution")
+STORY_SECONDS = 3.2   # scenario player: seconds per step
 
 
 def _clean_path(path, tol=0.007):
@@ -217,53 +219,59 @@ gust_data, gust_src, _ = feed("gusts", live)
 max_gust = max(gust_data["gust"]) if gust_data else 0
 storm = max_gust >= C.GUST_THRESHOLD_KMH
 
-rows = []
-for aid, a in A.items():
-    if aid in down:
-        state, col, r = "DOWN", [235, 40, 40, 230], 220
-    elif aid in backup:
-        state, col, r = "ON BACKUP", [255, 190, 0, 230], 180
-    else:
-        if not show_healthy:
-            continue
-        state, col, r = "OK", C.ASSET_TYPES[a["t"]]["color"] + [110], 70
-    if a["t"] == "sub_transmission":
-        r *= 1.8
-    lost = res.lost.get(aid)
-    why = f"lost {lost[1]} at {C.step_label(lost[0]) if lost[0] in C.TIME_STEPS_H else f'T+{lost[0]:.2g}h'}" if lost else ""
-    rows.append({"lon": a["lon"], "lat": a["lat"], "color": col, "r": r, "state": state,
-                 "label": f"{C.ASSET_TYPES[a['t']]['label']} {aid}", "area": a["area"], "why": why})
-pts = pd.DataFrame(rows)
+def make_deck(res_, t_):
+    """pydeck map of the network state at time t_ for simulation result res_."""
+    down_, backup_ = res_.down_at(t_), res_.backup_at(t_)
+    rows = []
+    for aid, a in A.items():
+        if aid in down_:
+            state, col, r = "DOWN", [235, 40, 40, 230], 220
+        elif aid in backup_:
+            state, col, r = "ON BACKUP", [255, 190, 0, 230], 180
+        else:
+            if not show_healthy:
+                continue
+            state, col, r = "OK", C.ASSET_TYPES[a["t"]]["color"] + [110], 70
+        if a["t"] == "sub_transmission":
+            r *= 1.8
+        lost = res_.lost.get(aid)
+        why = f"lost {lost[1]} at {C.step_label(lost[0]) if lost[0] in C.TIME_STEPS_H else f'T+{lost[0]:.2g}h'}" if lost else ""
+        rows.append({"lon": a["lon"], "lat": a["lat"], "color": col, "r": r, "state": state,
+                     "label": f"{C.ASSET_TYPES[a['t']]['label']} {aid}", "area": a["area"], "why": why})
+    pts = pd.DataFrame(rows)
 
-layers = []
-if show_lines:
-    lcol = [255, 80, 80, 160] if storm else [140, 140, 160, 120]
-    # LineLayer (one segment per row): PathLayer joins rendered as full-map spikes in some WebGL builds
-    ldf = [{"s": a_, "t": b_, "w": 3 if ln["kv"] >= 132000 else 1.5}
-           for ln in lines() for pth in [_clean_path(ln["path"])] for a_, b_ in zip(pth, pth[1:])]
-    layers.append(pdk.Layer("LineLayer", ldf, get_source_position="s", get_target_position="t", get_color=lcol,
-                            get_width="w", width_units="pixels", pickable=False))
-if flood_polys:
-    fp = [{"polygon": poly[0]} for w in flood_polys for poly in F._rings(w["geometry"])]
-    layers.append(pdk.Layer("PolygonLayer", pd.DataFrame(fp), get_polygon="polygon",
-                            get_fill_color=[30, 120, 255, 70], get_line_color=[80, 160, 255, 200],
-                            line_width_min_pixels=1, pickable=False))
-if show_arcs:
-    arcs = []
-    for aid in down | backup:
-        lost = res.lost.get(aid)
-        if lost and lost[2] in A:
-            p = A[lost[2]]
-            arcs.append({"s": [p["lon"], p["lat"]], "t": [A[aid]["lon"], A[aid]["lat"]],
-                         "c": [235, 40, 40, 160] if aid in down else [255, 190, 0, 160]})
-    if arcs:
-        layers.append(pdk.Layer("ArcLayer", pd.DataFrame(arcs), get_source_position="s", get_target_position="t",
-                                get_source_color="c", get_target_color="c", get_width=1.5, pickable=False))
-layers.append(pdk.Layer("ScatterplotLayer", pts, get_position=["lon", "lat"], get_fill_color="color",
-                        get_radius="r", radius_min_pixels=2, radius_max_pixels=14, pickable=True))
-deck = pdk.Deck(layers=layers, map_style=None,  # None = Streamlit theme-matched Carto basemap (dark)
-                initial_view_state=pdk.ViewState(latitude=53.50, longitude=-2.29, zoom=10.1, pitch=35),
-                tooltip={"html": "<b>{label}</b><br/>{area}<br/>{state} {why}"})
+    layers = []
+    if show_lines:
+        lcol = [255, 80, 80, 160] if storm else [140, 140, 160, 120]
+        # LineLayer (one segment per row): PathLayer joins rendered as full-map spikes in some WebGL builds
+        ldf = [{"s": a_, "t": b_, "w": 3 if ln["kv"] >= 132000 else 1.5}
+               for ln in lines() for pth in [_clean_path(ln["path"])] for a_, b_ in zip(pth, pth[1:])]
+        layers.append(pdk.Layer("LineLayer", ldf, get_source_position="s", get_target_position="t", get_color=lcol,
+                                get_width="w", width_units="pixels", pickable=False))
+    if flood_polys:
+        fp = [{"polygon": poly[0]} for w in flood_polys for poly in F._rings(w["geometry"])]
+        layers.append(pdk.Layer("PolygonLayer", pd.DataFrame(fp), get_polygon="polygon",
+                                get_fill_color=[30, 120, 255, 70], get_line_color=[80, 160, 255, 200],
+                                line_width_min_pixels=1, pickable=False))
+    if show_arcs:
+        arcs = []
+        for aid in down_ | backup_:
+            lost = res_.lost.get(aid)
+            if lost and lost[2] in A:
+                p = A[lost[2]]
+                arcs.append({"s": [p["lon"], p["lat"]], "t": [A[aid]["lon"], A[aid]["lat"]],
+                             "c": [235, 40, 40, 160] if aid in down_ else [255, 190, 0, 160]})
+        if arcs:
+            layers.append(pdk.Layer("ArcLayer", pd.DataFrame(arcs), get_source_position="s", get_target_position="t",
+                                    get_source_color="c", get_target_color="c", get_width=1.5, pickable=False))
+    layers.append(pdk.Layer("ScatterplotLayer", pts, get_position=["lon", "lat"], get_fill_color="color",
+                            get_radius="r", radius_min_pixels=2, radius_max_pixels=14, pickable=True))
+    return pdk.Deck(layers=layers, map_style=None,  # None = Streamlit theme-matched Carto basemap (dark)
+                    initial_view_state=pdk.ViewState(latitude=53.50, longitude=-2.29, zoom=10.1, pitch=35),
+                    tooltip={"html": "<b>{label}</b><br/>{area}<br/>{state} {why}"})
+
+
+deck = make_deck(res, t)
 mcol, lcol_ = st.columns([4, 1])
 mcol.pydeck_chart(deck, height=560)
 with lcol_:
@@ -279,9 +287,62 @@ with lcol_:
 # ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
-tab_tl, tab_sr, tab_h, tab_rt, tab_ctx, tab_model = st.tabs(
-    ["Knock-on timeline", "SITREP", "Hardening optimiser", "Random vs targeted", "Storm & grid context",
+tab_pl, tab_tl, tab_sr, tab_h, tab_rt, tab_ctx, tab_model = st.tabs(
+    ["▶ Scenario player", "Knock-on timeline", "SITREP", "Hardening optimiser", "Random vs targeted", "Storm & grid context",
      "Model & assumptions"])
+
+with tab_pl:
+    story = E.story_steps(g, res, res_open)
+    ss = st.session_state
+    sig = (tkey, profile, restore_h, res is not base)
+    if ss.get("story_sig") != sig:          # scenario changed: restart the story
+        ss.story_sig, ss.story_i, ss.story_play = sig, 0, False
+    ss.setdefault("story_i", 0)
+    ss.setdefault("story_play", False)
+    ss.story_i = min(ss.story_i, len(story) - 1)
+
+    def _toggle():
+        ss.story_play = not ss.story_play
+        if ss.story_play and ss.story_i >= len(story) - 1:
+            ss.story_i = 0
+        ss.story_last = time.time()
+        ss.story_full = True                # play/pause changes the auto-refresh: needs a full rerun
+
+    def _step(d):
+        ss.story_i = max(0, min(len(story) - 1, ss.story_i + d))
+        ss.story_last = time.time()
+
+    @st.fragment(run_every=(STORY_SECONDS if ss.story_play else None))
+    def player():
+        if ss.pop("story_full", False):
+            st.rerun()
+        if ss.story_play and time.time() - ss.get("story_last", 0) >= 0.8 * STORY_SECONDS:
+            if ss.story_i < len(story) - 1:
+                ss.story_i += 1
+                ss.story_last = time.time()
+            else:
+                ss.story_play = False
+                st.rerun()
+        i = ss.story_i
+        step = story[i]
+        with st.container(key="cz_player"):
+            c = st.columns([1, 1, 1.4, 1, 1, 6])
+            c[0].button("⏮", key="pl_first", on_click=lambda: _step(-99), help="Back to the start")
+            c[1].button("◀", key="pl_prev", on_click=lambda: _step(-1), help="Previous step")
+            c[2].button("⏸ Pause" if ss.story_play else "▶ Play", key="pl_play", on_click=_toggle, type="primary")
+            c[3].button("▶", key="pl_next", on_click=lambda: _step(1), help="Next step")
+            c[4].button("⏭", key="pl_last", on_click=lambda: _step(99), help="Jump to the summary")
+            with c[5]:
+                S.story_progress(story, i)
+            left, right = st.columns([2, 3])
+            with left:
+                S.story_card(step, i, len(story))
+            with right:
+                right.pydeck_chart(make_deck(res, step["t"]), height=470)
+        st.caption("The captions are written from the simulation: change the scenario, outage duration or hardening "
+                   "in the sidebar and the story rewrites itself.")
+
+    player()
 
 with tab_sr:
     st.markdown(f"**One-click situation report at {C.step_label(t)}**: an intelligence-style brief (BLUF, PHIA key "
